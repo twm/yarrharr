@@ -265,7 +265,7 @@ class SanitizeHtmlTests(unittest.TestCase):
     def test_vimeo_embed_replaced(self):
         """
         An ``<iframe>`` style embedded Vimeo video is replaced with a link
-        to the original video.
+        to the original video, and a link to the embed in case the video is unlisted.
         """
         html = """<iframe
             allow="autoplay; fullscreen" allowautoplay="true" allowfullscreen="true"
@@ -274,9 +274,12 @@ class SanitizeHtmlTests(unittest.TestCase):
         </iframe>"""
         self.assertEqual(
             (
-                '<p class=vimeo-embed><a href="https://vimeo.com/1234?autoplay=1&amp;muted=0" rel="noopener noreferrer" target=_blank>'
+                "<span class=vimeo-embed>"
                 + VIDEO_ICON
-                + "Vimeo video</a>"
+                + '<a href="https://vimeo.com/1234?autoplay=1&amp;muted=0" rel="noopener noreferrer" target=_blank>Vimeo video</a>'
+                ' <a href="https://player.vimeo.com/video/1234?autoplay=0&amp;h=8efff888ee" rel="noopener noreferrer" target=_blank>'
+                "(original embed)</a>"
+                "</span>"
             ),
             sanitize_html(html),
         )
