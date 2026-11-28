@@ -7,5 +7,5 @@ Provides yarrharr version information.
 
 from incremental import Version
 
-__version__ = Version("yarrharr", 2026, 11, 2)
+__version__ = Version("yarrharr", 2026, 11, 3)
 __all__ = ["__version__"]
