@@ -39,8 +39,12 @@
       <div class="content">{{ article.content|safe }}</div>
 
       <div class="article-footer">
-        <fave-toggle article-id="{{ article.id }}" {{ article.fave|yesno:"checked," }}></fave-toggle>
-        <read-toggle article-id="{{ article.id }}" {{ article.read|yesno:"checked," }}></read-toggle>
+        <div class="series">
+        </div>
+        <div class="tools">
+          <fave-toggle article-id="{{ article.id }}" {{ article.fave|yesno:"checked," }}></fave-toggle>
+          <read-toggle article-id="{{ article.id }}" {{ article.read|yesno:"checked," }}></read-toggle>
+        </div>
       </div>
 
     </article>
