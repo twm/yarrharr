@@ -1,4 +1,6 @@
 #global-nav {
+    --text-color: var(--footer-text-color);
+    --icon-color: var(--footer-text-color);
     display: flex;
     justify-content: space-between;
     min-height: var(--bar-height); /* So .square is square */
