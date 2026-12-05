@@ -1,8 +1,13 @@
 #global-nav {
     display: flex;
     justify-content: space-between;
-    background: var(--footer-background-color);
     min-height: var(--bar-height); /* So .square is square */
+    /* A very slight gradient near the border to make it pop. */
+    background: no-repeat bottom / 100% 1rem linear-gradient(
+        to bottom,
+        var(--footer-background-color) 0%,
+        color-mix(in oklab, var(--footer-background-color) 95%, var(--background-color))
+    ) var(--footer-background-color);
     border-bottom: 1px solid var(--border-color);
 
     --focus-offset: calc(2 * var(--focus-offset-in)); /* Don't clip focus ring. */

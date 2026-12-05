@@ -289,7 +289,11 @@ textarea[readonly] {
 #footer {
     padding: 3em 0.25em;
     text-align: center;
-    background: var(--footer-background-color);
+    background: no-repeat top / 100% 1rem linear-gradient(
+        to top,
+        var(--footer-background-color) 0%,
+        color-mix(in oklab, var(--footer-background-color) 95%, var(--background-color))
+    ) var(--footer-background-color);
     border-top: 1px solid var(--border-color);
     color: var(--footer-text-color);
 }
