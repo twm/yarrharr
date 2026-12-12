@@ -18,7 +18,7 @@ from importlib.metadata import PackageNotFoundError, metadata
 
 from django.contrib.auth.decorators import login_required
 from django.db import connection
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, F, Sum
 from django.forms import CharField, ModelForm, ModelMultipleChoiceField, URLField, URLInput, ValidationError
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -55,76 +55,6 @@ def human_sort_key(s):
         A case-normalized version of `s` less non-alphanumeric characters.
     """
     return "".join(c for c in s.casefold() if c.isalnum() or c.isspace())
-
-
-def entries_for_snapshot(user, params):
-    """
-    Return a queryset containing entries which match the given params.
-    """
-    qs = Article.objects.filter(feed__id__in=params["feeds"]).filter(feed__in=user.feed_set.all())
-
-    if params["filter"] == "unread":
-        filt = Q(read=False)
-    elif params["filter"] == "fave":
-        filt = Q(fave=True)
-    else:
-        filt = None
-
-    # The include param allows inclusion of a single article which would
-    # otherwise be filtered out.  This is so that the page can be reloaded
-    # after the state is changed without getting a 404.
-    if filt is not None and params["include"] is not None:
-        filt |= Q(id=params["include"])
-
-    if filt is not None:
-        qs = qs.filter(filt)
-
-    if params["order"] == "date":
-        qs = qs.order_by("date")
-    else:
-        qs = qs.order_by("-date")
-
-    return qs
-
-
-def snapshot_params_from_query(query_dict, user_feeds):
-    """
-    Extract snapshot parameters from the querystring, being somewhat paranoid
-    about ensuring valid values.
-
-    :param query_dict: A :class:`django.http.QueryDict` from ``request.GET``
-    :param user_feeds: List of the feed IDs for the authenticated user
-    """
-    try:
-        feeds = set()
-        for value in query_dict.getlist("feeds"):
-            if value == "all":
-                feeds.update(user_feeds)
-            else:
-                id = int(value)
-                if id in user_feeds:
-                    feeds.add(id)
-    except (KeyError, ValueError):
-        feeds = user_feeds
-
-    def oneof(key, values):
-        value = query_dict.get(key)
-        if value in values:
-            return value
-        return values[0]
-
-    try:
-        include = int(query_dict["include"])
-    except (KeyError, ValueError):
-        include = None
-
-    return {
-        "feeds": sorted(feeds),
-        "filter": oneof("filter", ["unread", "fave", "all"]),
-        "order": oneof("order", ["date", "tail"]),
-        "view": oneof("view", ["text", "list"]),
-        "include": include,
-    }
 
 
 def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
