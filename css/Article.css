@@ -2,6 +2,7 @@
 .article-footer {
     display: grid;
     grid-template-columns: 1fr min-content;
+    gap: 0.5rem;
     margin: 1rem auto;
 
     .tools {
@@ -26,7 +27,36 @@
     }
 
 .article-footer .series {
-    /* TODO */
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+
+    --font-family: var(--font-family-chrome);
+    font-size: smaller;
+    color: var(--quiet-text-color);
+    text-wrap: nowrap;
+
+    .series-row {
+        display: grid;
+        grid-template: 1lh 1lh / 1fr 1fr;
+    }
+
+    .group, .prev, .next {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .group {
+        grid-area: 1 / 1 / 2 / 3;
+        text-align: center;
+    }
+    .prev {
+        grid-area: 2 / 1 / 3 / 2;
+    }
+    .next {
+        grid-area: 2 / 2 / 3 / 3;
+        text-align: right;
+    }
 }
 
 

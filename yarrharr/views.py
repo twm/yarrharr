@@ -407,7 +407,7 @@ def label_list(request):
 @login_required
 def label_show(request, label_id: int, filter: ArticleFilter):
     """
-    List the articles in a feed.
+    List the articles in a label.
     """
     label = get_object_or_404(request.user.label_set, pk=label_id)
     counts = label.feeds.aggregate(
@@ -559,6 +559,40 @@ def article_show(request, article_id: int):
         pk=article_id,
     )
 
+    this_row = RowValue(
+        "published_at",
+        "id",
+        output_field=TextField(),  # Unused; placeholder
+    )
+
+    series = []
+    for class_, title, qs in [
+        (
+            "feed",
+            article.feed.title,
+            apply_sort(article.feed.articles, article.feed),
+        ),
+        *(
+            (
+                "label",
+                label.text,
+                apply_sort(Article.objects.filter(feed__id__in=label.feeds.all()), label),
+            )
+            for label in article.feed.label_set.all()
+        ),
+    ]:
+        current_row = Subquery(qs.filter(pk=article_id).values("published_at", "id"))
+        next_row = qs.filter(GreaterThan(this_row, current_row))[:1]
+        prev_row = qs.filter(LessThan(this_row, current_row))[:1]
+        series.append(
+            {
+                "class": class_,
+                "title": title,
+                "prev": prev_row[0] if prev_row else None,
+                "next": next_row[0] if next_row else None,
+            }
+        )
+
     return render(
         request,
         "article_show.html",
@@ -566,6 +600,7 @@ def article_show(request, article_id: int):
             "filter": filter,
             "article": article,
             "article_labels": article.feed.label_set.all(),  # TODO: sort
+            "series": series,
             "tabs_selected": set(),
         },
     )

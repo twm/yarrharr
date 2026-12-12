@@ -38,10 +38,40 @@
 
       <div class="content">{{ article.content|safe }}</div>
 
-      <div class="article-footer">
-        <div class="series">
+      <div class=article-footer>
+        <div class=series>
+          {% for series in series %}
+          <div class=series-row>
+            {% if series.prev %}
+            <a class=prev href="{% url 'article-show' series.prev.id %}">
+              {% if series.prev.title %}
+                {{ series.prev.title }}
+              {% else %}
+                {{ series.prev.content_snippet }}
+              {% endif %}
+            </a>
+            {% else %}
+            <span class=prev>Nothing</span>
+            {% endif %}
+
+            <span class="group {{ series.class }}">{{ series.title }}</span>
+
+            {% if series.next %}
+            <a class=next href="{% url 'article-show' series.next.id %}">
+              {% if series.next.title %}
+                {{ series.next.title }}
+              {% else %}
+                {{ series.next.content_snippet }}
+              {% endif %}
+            </a>
+            {% else %}
+            <span class=next>Nothing</span>
+            {% endif %}
+          </div>
+          {% endfor %}
         </div>
-        <div class="tools">
+
+        <div class=tools>
           <fave-toggle article-id="{{ article.id }}" {{ article.fave|yesno:"checked," }}></fave-toggle>
           <read-toggle article-id="{{ article.id }}" {{ article.read|yesno:"checked," }}></read-toggle>
         </div>
