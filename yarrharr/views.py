@@ -18,7 +18,8 @@ from importlib.metadata import PackageNotFoundError, metadata
 
 from django.contrib.auth.decorators import login_required
 from django.db import connection
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, F, Func, Subquery, Sum, TextField
+from django.db.models.lookups import GreaterThan, LessThan
 from django.forms import CharField, ModelForm, ModelMultipleChoiceField, URLField, URLInput, ValidationError
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -57,105 +58,58 @@ def human_sort_key(s):
     return "".join(c for c in s.casefold() if c.isalnum() or c.isspace())
 
 
-def entries_for_snapshot(user, params):
-    """
-    Return a queryset containing entries which match the given params.
-    """
-    qs = Article.objects.filter(feed__id__in=params["feeds"]).filter(feed__in=user.feed_set.all())
-
-    if params["filter"] == "unread":
-        filt = Q(read=False)
-    elif params["filter"] == "fave":
-        filt = Q(fave=True)
+def apply_sort(qs, viewoptions):
+    """Sort an article list"""
+    if viewoptions.sort == Sort.ASC:
+        qs = qs.order_by("published_at", "id")
+    elif viewoptions.sort == Sort.DESC:
+        qs = qs.order_by("-published_at", "-id")
     else:
-        filt = None
-
-    # The include param allows inclusion of a single article which would
-    # otherwise be filtered out.  This is so that the page can be reloaded
-    # after the state is changed without getting a 404.
-    if filt is not None and params["include"] is not None:
-        filt |= Q(id=params["include"])
-
-    if filt is not None:
-        qs = qs.filter(filt)
-
-    if params["order"] == "date":
-        qs = qs.order_by("date")
-    else:
-        qs = qs.order_by("-date")
-
+        assert 0
     return qs
 
 
-def snapshot_params_from_query(query_dict, user_feeds):
-    """
-    Extract snapshot parameters from the querystring, being somewhat paranoid
-    about ensuring valid values.
-
-    :param query_dict: A :class:`django.http.QueryDict` from ``request.GET``
-    :param user_feeds: List of the feed IDs for the authenticated user
-    """
-    try:
-        feeds = set()
-        for value in query_dict.getlist("feeds"):
-            if value == "all":
-                feeds.update(user_feeds)
-            else:
-                id = int(value)
-                if id in user_feeds:
-                    feeds.add(id)
-    except (KeyError, ValueError):
-        feeds = user_feeds
-
-    def oneof(key, values):
-        value = query_dict.get(key)
-        if value in values:
-            return value
-        return values[0]
-
-    try:
-        include = int(query_dict["include"])
-    except (KeyError, ValueError):
-        include = None
-
-    return {
-        "feeds": sorted(feeds),
-        "filter": oneof("filter", ["unread", "fave", "all"]),
-        "order": oneof("order", ["date", "tail"]),
-        "view": oneof("view", ["text", "list"]),
-        "include": include,
-    }
-
-
-def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
-    if after is not None:
-        # FIXME: What we really want is to filter on (date, id) >=
-        # (after_article.date, after_article.id), but I haven't figured out how
-        # to express that in the Django ORM. Filtering only by date will work
-        # well enough in the usual case that articles don't have duplicate
-        # dates, but if a series of articles with identical dates fall at the
-        # page boundry it can skip past some.
-        after_date = qs.get(pk=after).published_at
-    else:
-        after_date = None
-
-    if viewoptions.sort == Sort.ASC:
-        qs = qs.order_by("date", "id")
-        if after_date is not None:
-            qs = qs.filter(published_at__gt=after_date)
-    elif viewoptions.sort == Sort.DESC:
-        qs = qs.order_by("-published_at", "-id")
-        if after_date is not None:
-            qs = qs.filter(published_at__lt=after_date)
-    else:
-        assert 0
-
+def apply_filter(qs, filt: ArticleFilter):
+    """Filter an article list"""
     if filt is ArticleFilter.unread:
         qs = qs.filter(read=False)
     elif filt is ArticleFilter.fave:
         qs = qs.filter(fave=True)
     else:
         assert filt is ArticleFilter.all
+    return qs
+
+
+class RowValue(Func):
+    """
+    A row-value, expressed in SQLite like ``(a, b, c)``.
+
+    https://www.sqlite.org/rowvalue.html
+    """
+
+    function = ""  # Just parenthesis
+
+
+def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
+    if after is not None:
+        this_row = RowValue(
+            "published_at",
+            "id",
+            output_field=TextField(),  # Unused; placeholder
+        )
+        after_row = Subquery(qs.filter(pk=after).values("published_at", "id"))
+        if viewoptions.sort == Sort.ASC:
+            qs = qs.filter(GreaterThan(this_row, after_row))
+        elif viewoptions.sort == Sort.DESC:
+            qs = qs.filter(LessThan(this_row, after_row))
+        else:
+            assert 0
+
+    qs = apply_sort(qs, viewoptions)
+
+    # NOTE: The filter must be applied after the pagination token *after* as it may
+    # exclude items that are part of the unfiltered ordering.
+    qs = apply_filter(qs, filt)
 
     articles = list(qs.prefetch_related("feed")[: PAGE_SIZE + 1])
     if len(articles) > PAGE_SIZE:
@@ -453,7 +407,7 @@ def label_list(request):
 @login_required
 def label_show(request, label_id: int, filter: ArticleFilter):
     """
-    List the articles in a feed.
+    List the articles in a label.
     """
     label = get_object_or_404(request.user.label_set, pk=label_id)
     counts = label.feeds.aggregate(
@@ -605,6 +559,40 @@ def article_show(request, article_id: int):
         pk=article_id,
     )
 
+    this_row = RowValue(
+        "published_at",
+        "id",
+        output_field=TextField(),  # Unused; placeholder
+    )
+
+    series = []
+    for class_, title, qs in [
+        (
+            "feed",
+            article.feed.title,
+            apply_sort(article.feed.articles, article.feed),
+        ),
+        *(
+            (
+                "label",
+                label.text,
+                apply_sort(Article.objects.filter(feed__id__in=label.feeds.all()), label),
+            )
+            for label in article.feed.label_set.all()
+        ),
+    ]:
+        current_row = Subquery(qs.filter(pk=article_id).values("published_at", "id"))
+        next_row = qs.filter(GreaterThan(this_row, current_row))[:1]
+        prev_row = qs.filter(LessThan(this_row, current_row))[:1]
+        series.append(
+            {
+                "class": class_,
+                "title": title,
+                "prev": prev_row[0] if prev_row else None,
+                "next": next_row[0] if next_row else None,
+            }
+        )
+
     return render(
         request,
         "article_show.html",
@@ -612,6 +600,7 @@ def article_show(request, article_id: int):
             "filter": filter,
             "article": article,
             "article_labels": article.feed.label_set.all(),  # TODO: sort
+            "series": series,
             "tabs_selected": set(),
         },
     )

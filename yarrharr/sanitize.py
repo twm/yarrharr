@@ -498,7 +498,7 @@ def _replace_youtube_embed(source: Iterator[WalkToken]) -> Iterator[WalkToken]:
         ).add("v", video_id)
         try:
             [start] = embed_url.get("start")
-        except (KeyError, ValueError):
+        except KeyError, ValueError:
             return watch_url
         if not start.isdigit():
             return watch_url  # Ignore an invalid second offset.
