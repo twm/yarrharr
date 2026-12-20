@@ -18,7 +18,8 @@ from importlib.metadata import PackageNotFoundError, metadata
 
 from django.contrib.auth.decorators import login_required
 from django.db import connection
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Func, Subquery, Sum, TextField
+from django.db.models.lookups import GreaterThan, LessThan
 from django.forms import CharField, ModelForm, ModelMultipleChoiceField, URLField, URLInput, ValidationError
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -80,22 +81,22 @@ def apply_filter(qs, filt: ArticleFilter):
 
 
 def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
-    qs = apply_sort(qs, viewoptions)
-
     if after is not None:
-        # FIXME: What we really want is to filter on (date, id) >=
-        # (after_article.date, after_article.id), but I haven't figured out how
-        # to express that in the Django ORM. Filtering only by date will work
-        # well enough in the usual case that articles don't have duplicate
-        # dates, but if a series of articles with identical dates fall at the
-        # page boundry it can skip past some.
-        after_date = qs.get(pk=after).published_at
+        this_row = Func(
+            "published_at",
+            "id",
+            function="",  # Just parenthesis
+            output_field=TextField(),  # Unused; placeholder
+        )
+        after_row = Subquery(qs.filter(pk=after).values("published_at", "id"))
         if viewoptions.sort == Sort.ASC:
-            qs = qs.filter(published_at__gt=after_date)
+            qs = qs.filter(GreaterThan(this_row, after_row))
         elif viewoptions.sort == Sort.DESC:
-            qs = qs.filter(published_at__lt=after_date)
+            qs = qs.filter(LessThan(this_row, after_row))
         else:
             assert 0
+
+    qs = apply_sort(qs, viewoptions)
 
     # NOTE: The filter must be applied after the pagination token *after* as it may
     # exclude items that are part of the unfiltered ordering.
