@@ -57,7 +57,31 @@ def human_sort_key(s):
     return "".join(c for c in s.casefold() if c.isalnum() or c.isspace())
 
 
+def apply_sort(qs, viewoptions):
+    """Sort an article list"""
+    if viewoptions.sort == Sort.ASC:
+        qs = qs.order_by("published_at", "id")
+    elif viewoptions.sort == Sort.DESC:
+        qs = qs.order_by("-published_at", "-id")
+    else:
+        assert 0
+    return qs
+
+
+def apply_filter(qs, filt: ArticleFilter):
+    """Filter an article list"""
+    if filt is ArticleFilter.unread:
+        qs = qs.filter(read=False)
+    elif filt is ArticleFilter.fave:
+        qs = qs.filter(fave=True)
+    else:
+        assert filt is ArticleFilter.all
+    return qs
+
+
 def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
+    qs = apply_sort(qs, viewoptions)
+
     if after is not None:
         # FIXME: What we really want is to filter on (date, id) >=
         # (after_article.date, after_article.id), but I haven't figured out how
@@ -66,26 +90,16 @@ def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
         # dates, but if a series of articles with identical dates fall at the
         # page boundry it can skip past some.
         after_date = qs.get(pk=after).published_at
-    else:
-        after_date = None
-
-    if viewoptions.sort == Sort.ASC:
-        qs = qs.order_by("date", "id")
-        if after_date is not None:
+        if viewoptions.sort == Sort.ASC:
             qs = qs.filter(published_at__gt=after_date)
-    elif viewoptions.sort == Sort.DESC:
-        qs = qs.order_by("-published_at", "-id")
-        if after_date is not None:
+        elif viewoptions.sort == Sort.DESC:
             qs = qs.filter(published_at__lt=after_date)
-    else:
-        assert 0
+        else:
+            assert 0
 
-    if filt is ArticleFilter.unread:
-        qs = qs.filter(read=False)
-    elif filt is ArticleFilter.fave:
-        qs = qs.filter(fave=True)
-    else:
-        assert filt is ArticleFilter.all
+    # NOTE: The filter must be applied after the pagination token *after* as it may
+    # exclude items that are part of the unfiltered ordering.
+    qs = apply_filter(qs, filt)
 
     articles = list(qs.prefetch_related("feed")[: PAGE_SIZE + 1])
     if len(articles) > PAGE_SIZE:
