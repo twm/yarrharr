@@ -24,7 +24,7 @@ from html5lib.constants import namespaces, voidElements
 from html5lib.filters import sanitizer
 from hyperlink import DecodedURL, EncodedURL
 
-REVISION = 14
+REVISION = 15
 
 # Local patch implementing https://github.com/html5lib/html5lib-python/pull/395
 # since html5lib-python is unmaintained. This pairs with allowing <wbr> in the
@@ -270,6 +270,7 @@ def sanitize_html(html: str) -> str:
     serializer = html5lib.serializer.HTMLSerializer()
     source = html5lib.getTreeWalker("etree")(tree)
     source = to_walk_tokens(source)
+    source = _quirk_post_hero(source)
     source = _strip_attrs(source)
     source = _drop_empty_tags(source)
     source = _replace_objects(source)
@@ -308,6 +309,41 @@ def sanitize_html(html: str) -> str:
         ),
     )
     return serializer.render(source)
+
+
+def _quirk_post_hero(source):
+    """
+    Given a component like::
+
+        <post-hero>
+            <stuff />
+            <noscript><img></noscript>
+            <more-stuff />
+        </post-hero>
+
+    Only let through the ``<img>``.
+    """
+    html_ns = namespaces["html"]
+    in_component = 0
+    in_noscript = 0
+    for token in source:
+        if in_component:
+            match token:
+                case EndTag(namespace, name="post-hero") if namespace == html_ns:
+                    in_component -= 1
+                case StartTag(namespace, name="noscript") if namespace == html_ns:
+                    in_noscript += 1
+                case EndTag(namespace, name="noscript") if namespace == html_ns:
+                    in_noscript -= 1
+                case EmptyTag(namespace, name="img") if namespace == html_ns:
+                    if in_noscript:
+                        yield token
+        else:
+            match token:
+                case StartTag(namespace, name="post-hero") if namespace == html_ns:
+                    in_component += 1
+                    continue
+            yield token
 
 
 def _strip_attrs(source):
