@@ -468,6 +468,14 @@ class SanitizeHtmlTests(unittest.TestCase):
             "<details><summary>.</summary>...</details>",
         )
 
+    def test_quirk_post_hero(self):
+        html = """<post-hero>
+            <stuff />
+            <noscript><img src="foo.jpg"></noscript>
+            <more-stuff />
+        </post-hero>"""
+        self.assertEqual(sanitize_html(html), "<img src=foo.jpg>")
+
 
 class SrcsetCandidatesTests(unittest.TestCase):
     maxDiff = None
