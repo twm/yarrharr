@@ -80,12 +80,21 @@ def apply_filter(qs, filt: ArticleFilter):
     return qs
 
 
+class RowValue(Func):
+    """
+    A row-value, expressed in SQLite like ``(a, b, c)``.
+
+    https://www.sqlite.org/rowvalue.html
+    """
+
+    function = ""  # Just parenthesis
+
+
 def sort_and_filter_articles(qs, viewoptions, filt: ArticleFilter, after=None):
     if after is not None:
-        this_row = Func(
+        this_row = RowValue(
             "published_at",
             "id",
-            function="",  # Just parenthesis
             output_field=TextField(),  # Unused; placeholder
         )
         after_row = Subquery(qs.filter(pk=after).values("published_at", "id"))
